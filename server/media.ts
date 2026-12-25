@@ -33,7 +33,7 @@ Deno.serve(async (req) => {
       const { data: allowed } = await admin.rpc("backup_key_ok", { p_key: String(body.key ?? "") });
       if (allowed !== true) throw new Refused("Not allowed");
       const out: Record<string, unknown> = { made: new Date().toISOString() };
-      for (const t of ["members", "invites", "clips", "details", "detail_votes", "notes"]) {
+      for (const t of ["members", "invites", "events", "clips", "details", "detail_votes", "notes"]) {
         const rows: unknown[] = [];
         for (let i = 0; ; i += 1000) { const { data, error } = await admin.from(t).select("*").range(i, i + 999); if (error) throw error; rows.push(...data); if (data.length < 1000) break }
         out[t] = rows;
@@ -54,6 +54,14 @@ Deno.serve(async (req) => {
       for (const [t, cols] of [["clips", ["video_path", "poster_path"]], ["notes", ["audio_path"]]] as [string, string[]][])
         for (let i = 0; ; i += 1000) { const { data, error } = await db.from(t).select(cols.join()).range(i, i + 999); if (error) throw error; for (const r of data as any[]) for (const c of cols) if (r[c]?.startsWith("r2/")) keys.add(r[c]); if (data.length < 1000) break }
       return reply(Object.fromEntries(await Promise.all([...keys].map(async (k) => [k, await sign(k)]))));
+    }
+    if (body.action === "save") { // the same, for one clip or a whole event, but the browser saves the file under a readable name
+      const want = new Map<string, string>((Array.isArray(body.clips) ? body.clips : []).slice(0, 500).map((c: any) => [String(c.id), String(c.name).replace(/[^\p{L}\p{N} ._(),'-]/gu, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "Clip"]));
+      const { data, error } = await db.from("clips").select("id,video_path").in("id", [...want.keys()]); if (error) throw error;
+      return reply(Object.fromEntries(await Promise.all(data.filter((c) => c.video_path.startsWith("r2/")).map(async (c) => {
+        const name = `${want.get(c.id)}.${c.video_path.split(".").pop()}`, coded = encodeURIComponent(name).replace(/['()*]/g, (x) => "%" + x.charCodeAt(0).toString(16).toUpperCase());
+        return [c.id, { name, url: await sign(c.video_path, "GET", { "response-content-disposition": `attachment; filename*=UTF-8''${coded}` }) }];
+      }))));
     }
     if (body.action === "start") {
       const ext = String(body.name).split(".").pop() ?? "", size = Number(body.size);
