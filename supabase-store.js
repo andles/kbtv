@@ -47,15 +47,16 @@ window.makeSupabaseStore = async function (cfg) {
     async email(email) { ok(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: here } })); return true; },
     async signOut() { ok(await sb.auth.signOut()); },
     async load() {
-      const [clips, members, invites] = await Promise.all([
+      const [clips, members, invites, events] = await Promise.all([
         sb.from('clips').select('*, details(*, detail_votes(user_id)), notes(*)').order('created_at').then(ok),
-        sb.from('members').select('*').then(ok), sb.from('invites').select('*').then(ok)]);
+        sb.from('members').select('*').then(ok), sb.from('invites').select('*').then(ok), sb.from('events').select('*').order('created_at').then(ok)]);
       const paths = clips.flatMap(c => [c.video_path, c.poster_path, ...c.notes.map(n => n.audio_path)]).filter(p => p && !p.startsWith('r2/')), url = clips.length ? await media('links') : {};
       for (let i = 0; i < paths.length; i += 500) ok(await bucket.createSignedUrls(paths.slice(i, i + 500), 86400)).forEach(s => url[s.path] = s.signedUrl);
       return {
         members: members.map(m => ({ id: m.user_id, name: m.name, email: m.email, avatar: m.avatar_url, role: m.role })), invites,
+        events: events.map(e => ({ id: e.id, title: e.title, held: e.held, place: e.place, by: e.created_by, coverId: e.cover_id })),
         clips: clips.map(c => ({
-          id: c.id, title: c.title, tape: c.tape, duration: c.duration, status: c.status, by: c.created_by, createdAt: Date.parse(c.created_at),
+          id: c.id, title: c.title, tape: c.tape, duration: c.duration, status: c.status, eventId: c.event_id, by: c.created_by, createdAt: Date.parse(c.created_at),
           src: url[c.video_path], poster: url[c.poster_path], paths: [c.video_path, c.poster_path],
           details: c.details.map(d => ({ id: d.id, kind: d.kind, value: d.value, by: d.created_by, confirmed: d.confirmed, votes: d.detail_votes.map(v => v.user_id) })),
           notes: c.notes.map(n => ({ id: n.id, by: n.created_by, at: n.at_seconds, body: n.body, audio: url[n.audio_path] || null, createdAt: Date.parse(n.created_at) }))
@@ -77,10 +78,16 @@ window.makeSupabaseStore = async function (cfg) {
     async removeNote(id) { ok(await sb.from('notes').delete().eq('id', id)); },
     async upload(u, onProgress) {
       const id = crypto.randomUUID(), poster_path = await put(id, 'poster.jpg', u.poster), video_path = await put(id, 'video.' + ext(u.file), u.file, onProgress);
-      ok(await sb.from('clips').insert({ id, title: u.title, tape: u.tape, duration: u.duration, status: u.status, video_path, poster_path }));
+      ok(await sb.from('clips').insert({ id, title: u.title, tape: u.tape, duration: u.duration, status: u.status, event_id: u.eventId || null, video_path, poster_path }));
       if (u.when) await this.addDetail(id, 'when', u.when); if (u.where) await this.addDetail(id, 'where', u.where);
       return id;
     },
+    async addEvent(e) { const id = crypto.randomUUID(); ok(await sb.from('events').insert({ id, ...e })); return id; },
+    async updateEvent(id, patch) { ok(await sb.from('events').update(patch).eq('id', id)); },
+    async deleteEvent(id) { ok(await sb.from('events').delete().eq('id', id)); },
+    async setEvent(ids, event_id) { if (ids.length) ok(await sb.from('clips').update({ event_id }).in('id', ids)); },
+    // Links that save a file under a readable name: [{ id, name }] in, { id: { name, url } } out.
+    async save(clips) { return media('save', { clips }); },
     async updateClip(id, patch) { ok(await sb.from('clips').update(patch).eq('id', id)); },
     async deleteClip(id, paths) {
       const old = paths.filter(p => !p.startsWith('r2/')), now = paths.filter(p => p.startsWith('r2/'));
