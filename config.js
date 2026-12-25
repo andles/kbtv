@@ -1,0 +1,10 @@
+// Change the name here and it changes everywhere.
+// Leave the two Supabase values empty to run the demo with sample clips.
+window.REEL = {
+  name: 'kbTV',
+  domain: 'kbfamilytv.com',
+  tagline: 'All Johnson home videos, all the time.',
+  emailLinks: false,   // turn on once Supabase has its own email sender set up
+  supabaseUrl: 'https://jtyihonsebfxtsesayir.supabase.co',
+  supabaseKey: 'sb_publishable_q9lFWeLKRmQiTlxT9-73lg_SJ8c7nsj'   // the project's publishable key, never the secret key
+};
