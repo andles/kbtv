@@ -183,7 +183,7 @@ const still = file => new Promise((ok, no) => {
 async function addFiles(files) {
   for (const file of files) {
     const u = { file, k: 'u' + Math.random().toString(36).slice(2, 8) }, title = file.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 140);
-    $('#ups').insertAdjacentHTML('beforeend', `<div class="up" id="${u.k}"><div class="th"></div><div class="f"><label class="lab">Title<input class="field" name="title" maxlength="140" required value="${esc(title)}"></label><label class="lab">When<input class="field" name="when" maxlength="120" placeholder="Summer 1991"></label><label class="lab">Where<input class="field" name="where" maxlength="120" placeholder="If you know"></label><label class="lab" style="grid-column:1/-1">Which tape<input class="field" name="tape" maxlength="80" placeholder="What the label says"></label><div class="prog" hidden><i></i></div></div></div>`);
+    $('#ups').insertAdjacentHTML('beforeend', `<div class="up" id="${u.k}"><div class="th"></div><div class="f"><label class="lab">Title<input class="field" name="title" maxlength="140" required value="${esc(title)}"></label><label class="lab">When<input class="field" name="when" maxlength="120" placeholder="Summer 1991"></label><label class="lab">Where<input class="field" name="where" maxlength="120" placeholder="If you know"></label><label class="lab" style="grid-column:1/-1">Which tape<input class="field" name="tape" maxlength="80" placeholder="What the label says"></label><div class="prog" hidden><i></i></div><p class="say2" aria-live="polite"></p></div></div>`);
     const el = document.getElementById(u.k); $('#drop').style.minHeight = '110px';
     try { Object.assign(u, await still(file)); $('.th', el).innerHTML = `<img alt="" src="${URL.createObjectURL(u.poster)}">`; ups.push(u) }
     catch (e) { $('.f', el).innerHTML = `<p class="bad">${esc(file.name)} can't be played in this browser. Convert it to MP4 (H.264) and add it again.</p>` }
@@ -193,9 +193,14 @@ async function addFiles(files) {
 async function doUpload(form) {
   if (busy) return; busy = true; const go = $('#ugo'), status = form.elements.status.value; go.disabled = true; go.textContent = 'Uploading'; let last, count = 0;
   for (const u of [...ups]) {
-    const el = document.getElementById(u.k), val = k => $(`[name=${k}]`, el).value.trim(), p = $('.prog', el); p.hidden = false;
-    try { last = await store.upload({ ...u, title: val('title') || 'Untitled clip', when: val('when'), where: val('where'), tape: val('tape'), status }, x => $('i', p).style.width = x * 100 + '%'); ups.splice(ups.indexOf(u), 1); el.remove(); count++ }
-    catch (e) { console.error(e); p.outerHTML = `<p class="bad">This one didn't upload: ${esc(e.message)}. Press the button to try again.</p><div class="prog" hidden><i></i></div>` }
+    const el = document.getElementById(u.k), val = k => $(`[name=${k}]`, el).value.trim(), p = $('.prog', el), say = $('.say2', el); p.hidden = false; $('.bad', el)?.remove(); $$('input', el).forEach(i => i.disabled = true);
+    const bar = (x, t) => { $('i', p).style.width = x * 100 + '%'; if (say.textContent !== t) say.textContent = t };
+    try {
+      const shrink = !store.demo; let file = u.file;
+      if (shrink) { bar(0, 'Checking the video'); file = await shrinkVideo(u.file, cfg.maxMB, x => bar(x * .6, 'Making the video smaller. Keep this tab open.')) }
+      const from = file === u.file ? 0 : .6;
+      last = await store.upload({ ...u, file, title: val('title') || 'Untitled clip', when: val('when'), where: val('where'), tape: val('tape'), status }, x => bar(from + x * (1 - from), 'Uploading')); ups.splice(ups.indexOf(u), 1); el.remove(); count++ }
+    catch (e) { console.error(e); p.hidden = true; say.textContent = ''; $$('input', el).forEach(i => i.disabled = false); const m = /\b413\b|size exceeded/i.test(e.message) ? 'the file is too big for our storage' : /^tus|fetch|network/i.test(e.message) ? 'the connection dropped partway' : e.message; p.insertAdjacentHTML('beforebegin', `<p class="bad">This one didn't upload: ${esc(m)}.</p>`) }
   }
   busy = false; await refresh(); if (ups.length) { go.disabled = false; go.textContent = 'Try again'; return }
   dlg.close(); toast(count === 1 ? 'Clip added' : count + ' clips added'); if (count === 1) location.hash = 'clip-' + last; else if (view === 'library') library(); else location.hash = 'library';
