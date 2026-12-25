@@ -78,7 +78,8 @@ const rank = (c, k) => c.pinned && k === open(c)[0] ? 2 : opts(c, k).length ? 1 
 const queue = () => db.clips.filter(c => c.status === 'shared').flatMap(c => open(c).map(k => [c, k])).sort((a, b) => rank(...b) - rank(...a));
 function drawAsk() {
   const q = queue(), el = $('#ask'); if (F.q) return el.innerHTML = '';
-  if (!q.length) return el.innerHTML = `<div class="ask" style="grid-template-columns:1fr"><div><h1>Every clip has its who, where and when</h1><p class="sub">Nice work, everyone. Add another tape when you're ready.</p></div></div>`;
+  if (!db.clips.length) return el.innerHTML = `<section class="ask">${tv(`<video src="clips/signon.mp4" poster="clips/signon.jpg" muted playsinline ${calm ? '' : 'autoplay'} aria-hidden="true" tabindex="-1"></video>`, 'CH 3')}<div><h1>We're on the air</h1><p class="sub">Now it needs something to show. Add the first clip, and the whole family can help fill in the who, where and when.</p><p style="margin-top:26px"><button class="btn yel" data-act="upload">${ic(I.up)}Add the first clip</button></p></div></section>`;
+  if (!q.length) return el.innerHTML = `<div class="ask plain"><div><h1>Every clip has its who, where and when</h1><p class="sub">Nice work, everyone. Add another tape when you're ready.</p></div></div>`;
   const [c, k] = q[askSkip % q.length], o = opts(c, k);
   el.innerHTML = `<section class="ask">${tv(`<a href="#clip-${esc(c.id)}" aria-label="Watch ${esc(c.title)}"><video src="${esc(c.src)}" poster="${esc(c.poster)}" muted loop playsinline ${calm ? '' : 'autoplay'} tabindex="-1"></video><span class="playdot">${ic(I.play)}Watch</span></a>`, chan(c))}
   <div><h1>${KIND[k][2]}</h1><p class="sub">${esc(c.title)}${year(c) ? ', ' + year(c) : ''}. ${o.length ? "The family can't agree. What do you think?" : 'Nobody has said yet.'}</p>
@@ -98,7 +99,7 @@ function drawGrid() {
   <button class="chip" data-act="need" aria-pressed="${F.need}">Needs details</button>`;
   const words = F.q.toLowerCase().split(/\s+/).filter(Boolean);
   const list = db.clips.filter(c => words.every(w => hay(c).includes(w)) && (!F.who || opts(c, 'who').some(d => d.value === F.who)) && (!F.need || open(c).length));
-  if (!list.length) return $('#grid').innerHTML = db.clips.length ? `<div class="none"><h3>No clips match</h3><p>Try a first name, a place or a word from a story.</p><button class="btn sec" data-act="clear">Show all clips</button></div>` : `<div class="none"><h3>The shelf is empty</h3><p>Add your first digitized clip and invite the family to fill in the rest.</p><button class="btn pri" data-act="upload">Add clips</button></div>`;
+  if (!list.length) return $('#grid').innerHTML = db.clips.length ? `<div class="none"><h3>No clips match</h3><p>Try a first name, a place or a word from a story.</p><button class="btn sec" data-act="clear">Show all clips</button></div>` : `<div class="none"><h3>The shelf is empty</h3><p>Clips will line up here by year.</p></div>`;
   if (F.sort !== 'year') { list.sort((a, b) => b.createdAt - a.createdAt); return $('#grid').innerHTML = `<div class="grid" style="padding-block:26px">${list.map(card).join('')}</div>` }
   const y = c => year(c) || 'No date', seen = new Set();
   list.sort((a, b) => y(a).localeCompare(y(b)));
