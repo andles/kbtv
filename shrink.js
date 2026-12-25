@@ -4,12 +4,12 @@ window.shrinkVideo = async function (file, maxMB, onProgress) {
   const M = await import('./vendor/mediabunny.js');
   const input = new M.Input({ source: new M.BlobSource(file), formats: M.ALL_FORMATS });
   try {
-    const big = file.size > maxMB * 1e6;
+    const big = file.size > maxMB * 1e6, heavy = () => file.size * 8 / seconds > 10e6; // heavy: would stutter on ordinary home internet
     let track, seconds;
     try { track = await input.getPrimaryVideoTrack(); seconds = await input.computeDuration() } catch (e) { if (big) throw new Error(`it's ${Math.round(file.size / 1e6)} MB, and the limit is ${maxMB} MB. Save a smaller MP4 copy and add that`); return file }
-    if (!big && track?.codec !== 'hevc') return file;
+    if (!big && track?.codec !== 'hevc' && !heavy()) return file;
     const mbps = Math.min(4, maxMB * .9 * 8 / seconds - .13);
-    if (mbps < .45) throw new Error(`it runs ${Math.round(seconds / 60)} minutes, which is too long to fit in ${maxMB} MB. Split it into clips of about 10 minutes or less`);
+    if (mbps < .45) throw new Error(`it runs ${Math.round(seconds / 60)} minutes, which is too long to fit in ${maxMB} MB. Split it into shorter clips`);
     const tall = Math.min(track.displayHeight, mbps < 1.2 ? 480 : 720), height = Math.round(tall / 2) * 2;
     const sound = await M.getFirstEncodableAudioCodec(['aac', 'opus'], { numberOfChannels: 2, sampleRate: 48000 });
     const output = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });

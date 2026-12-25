@@ -9,6 +9,7 @@ alter table public.notes add constraint note_file_own check (
 create schema if not exists private;
 revoke all on schema private from public, anon, authenticated;
 create table private.backup_key (key text not null default (gen_random_uuid()::text || gen_random_uuid()::text));
+alter table private.backup_key enable row level security;
 insert into private.backup_key default values;
 create function public.backup_key_ok(p_key text) returns boolean language sql stable security definer set search_path = '' as
 $$ select exists (select 1 from private.backup_key where key = p_key) $$;
