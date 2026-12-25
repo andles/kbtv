@@ -156,3 +156,4 @@ dialog.mid{width:min(760px,calc(100vw - 24px))}dialog.wide{width:min(1180px,calc
 @media(max-width:700px){.evhead{grid-template-columns:minmax(0,1fr);padding-block:0 28px}.evcov{width:100%;max-width:340px}.grp,.two{grid-template-columns:minmax(0,1fr)}.pc{grid-template-columns:minmax(0,1fr)}.watch .gap{width:0}.watch .ctl{padding-inline:8px}}
 @media(max-width:480px){.nav .ico,.nav .btn{width:40px;min-height:40px;height:40px}.watch .ctl{gap:2px}.watch .ctl .ico{width:42px}.watch .ctl .big{width:52px;height:52px}}
 dialog.wide #uf{position:sticky;bottom:0;z-index:3;background:var(--bg);padding-block:14px 20px;margin-bottom:-26px;border-top:1px solid var(--line)}
+#go{left:50%;top:50%;bottom:auto;translate:-50% -50%;z-index:4;height:60px;padding:0 28px 0 20px;font-size:19px}
