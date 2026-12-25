@@ -157,3 +157,5 @@ dialog.mid{width:min(760px,calc(100vw - 24px))}dialog.wide{width:min(1180px,calc
 @media(max-width:480px){.nav .ico,.nav .btn{width:40px;min-height:40px;height:40px}.watch .ctl{gap:2px}.watch .ctl .ico{width:42px}.watch .ctl .big{width:52px;height:52px}}
 dialog.wide #uf{position:sticky;bottom:0;z-index:3;background:var(--bg);padding-block:14px 20px;margin-bottom:-26px;border-top:1px solid var(--line)}
 #go{left:50%;top:50%;bottom:auto;translate:-50% -50%;z-index:4;height:60px;padding:0 28px 0 20px;font-size:19px}
+.side{display:grid;gap:18px;align-content:start}.seg2{border:0;margin:0}.seg2 label{display:flex;gap:12px;align-items:flex-start;cursor:pointer;color:#d9dcf5;border-radius:12px;padding:12px;background:rgba(255,255,255,.1)}.seg2 label:has(:checked){background:#fff;color:#4a4e70}.seg2 label:has(:focus-visible){outline:3px solid var(--yellow)}.seg2 b{display:block;color:#fff}.seg2 label:has(:checked) b{color:#171b3d}.seg2 input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--red)}
+@media(max-width:560px){.mem{flex-wrap:wrap;row-gap:8px}.mem .btn{margin-left:58px}}

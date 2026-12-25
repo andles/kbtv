@@ -63,7 +63,7 @@ function gate() {
   promo = 0;
   app.innerHTML = `<main class="gate"><div class="id"><h1>${mark(1)}</h1></div><div class="left"><p class="say">${esc(cfg.tagline).replace(', ', ',<br>')}</p>
   <div class="go"><button class="btn yel" data-act="google">Continue with Google</button>${!cfg.emailLinks ? '' : '<button class="btn glass" data-act="mail">Email me a sign-in link</button>'}</div>
-  <small>${store.demo ? 'This is a demo with sample clips. No account is used.' : '<span>Private. Only people the family has invited can get in. <a href="privacy.html" style="color:inherit">Privacy</a></span>'}</small></div>${tv(promoVid(), promoCh(), { ears: 1 })}</main>`;
+  <small>${store.demo ? 'This is a demo with sample clips. No account is used.' : '<span>Home movies, just for the family. <a href="privacy.html" style="color:inherit">Privacy</a></span>'}</small></div>${tv(promoVid(), promoCh(), { ears: 1 })}</main>`;
 }
 const uninvited = email => app.innerHTML = `<main class="wait">${bars}<h1>Please stand by</h1><p>${esc(email)} hasn't been invited yet. Ask whoever runs the family archive to add that address, then sign in again.</p><button class="btn yel" data-act="signout">Use a different account</button></main>`;
 
@@ -172,9 +172,10 @@ async function record() {
 function family() {
   const count = id => db.clips.reduce((a, c) => a + c.notes.filter(x => x.by === id).length + c.details.filter(d => d.votes.includes(id)).length, 0);
   app.innerHTML = `<header class="top">${bar()}</header><div class="stripes"></div><main class="wrap fam"><section><h1>The family</h1><p class="lead">Everyone here can watch, add clips and tell the stories. Keepers can also confirm answers, hide clips and invite people.</p>
-  ${db.members.map(m => `<div class="mem">${av(m)}<div><b>${esc(m.name)}</b><span>${n(count(m.id), 'contribution')}</span></div><span class="role">${m.role === 'keeper' ? 'Keeper' : ''}</span></div>`).join('')}
-  ${db.invites.map(i => `<div class="mem"><span class="av" style="background:var(--fill);color:var(--soft)">${esc(i.email[0].toUpperCase())}</span><div><b>${esc(i.email)}</b><span>Invited, hasn't signed in yet</span></div>${keeper() ? `<button class="btn sec" data-act="uninvite" data-id="${esc(i.email)}">Cancel</button>` : ''}</div>`).join('')}</section>
-  ${keeper() ? `<form class="invite" data-form="invite"><h2 style="margin:0">Invite someone</h2><p>Only addresses on this list can get in. Once you've added someone, tell them to sign in at <b>${esc(cfg.domain)}</b>.</p><label class="lab">Their email<input class="field" type="email" name="email" id="inv" required placeholder="name@example.com" autocomplete="off"></label><label class="lab">What they can do<select class="field" name="role" id="inv-role"><option value="family">Family: watch, add and comment</option><option value="keeper">Keeper: everything</option></select></label><button class="btn yel">Add to the list</button></form>` : ''}</main>`;
+  ${db.members.filter(m => !m.blocked).map(m => `<div class="mem">${av(m)}<div><b>${esc(m.name)}</b><span>${n(count(m.id), 'contribution')}${keeper() ? ', ' + esc(m.email) : ''}</span></div><span class="role">${m.role === 'keeper' ? 'Keeper' : ''}</span>${keeper() && m.id !== me.id ? `<button class="btn sec" data-act="block" data-id="${esc(m.id)}">Remove</button>` : ''}</div>`).join('')}
+  ${db.invites.map(i => `<div class="mem"><span class="av" style="background:var(--fill);color:var(--soft)">${esc(i.email[0].toUpperCase())}</span><div><b>${esc(i.email)}</b><span>Invited, hasn't signed in yet</span></div>${keeper() ? `<button class="btn sec" data-act="uninvite" data-id="${esc(i.email)}">Cancel</button>` : ''}</div>`).join('')}${keeper() && db.members.some(m => m.blocked) ? `<h2 style="margin-top:34px">Removed</h2>${db.members.filter(m => m.blocked).map(m => `<div class="mem">${av(m)}<div><b>${esc(m.name)}</b><span>${esc(m.email)}</span></div><button class="btn sec" data-act="unblock" data-id="${esc(m.id)}">Let back in</button></div>`).join('')}` : ''}</section>
+  ${keeper() ? `<div class="side"><fieldset class="invite seg2"><legend class="vh">Who can join</legend><h2 style="margin:0">Who can join</h2><label><input type="radio" name="join" value="open" ${db.openJoin ? 'checked' : ''}><span><b>Anyone who signs in</b>No invitation needed. Whoever has the address can watch and add clips.</span></label><label><input type="radio" name="join" value="closed" ${db.openJoin ? '' : 'checked'}><span><b>Only people I invite</b>People already in stay in until you remove them.</span></label></fieldset>
+  <form class="invite" data-form="invite"><h2 style="margin:0">Invite someone</h2><p>${db.openJoin ? `Right now anyone can sign in at <b>${esc(cfg.domain)}</b>, so you only need this to make someone a keeper before they join.` : `Only addresses on this list can get in. Once you've added someone, tell them to sign in at <b>${esc(cfg.domain)}</b>.`}</p><label class="lab">Their email<input class="field" type="email" name="email" id="inv" required placeholder="name@example.com" autocomplete="off"></label><label class="lab">What they can do<select class="field" name="role" id="inv-role"><option value="family">Family: watch, add and comment</option><option value="keeper">Keeper: everything</option></select></label><button class="btn yel">Add to the list</button></form></div>` : ''}</main>`;
 }
 
 /* ---------- adding clips ---------- */
@@ -285,6 +286,7 @@ function onType(t) { const u = t.closest?.('.tape') && upOf(t); if (!u) return; 
   if (t.name === 'pctitle') p.title = t.value; if (t.name === 'evwhen') p.when = t.value; if (t.name === 'evwhere') p.where = t.value;
   if (t.name === 'ev') { p.event = t.value; const old = evNamed(t.value), g = t.closest('.grp'); g.classList.toggle('old', !!old); $('.oldn', g).textContent = old ? `These join ${old.title}, which already has ${n(inEvent(old).length, 'clip')}.` : ''; autoNames(u); $$('.pc[data-i]', box(u)).forEach(x => { const i = $('[name=pctitle]', x); if (i) i.placeholder = u.pieces[+x.dataset.i].auto }) } }
 function onChange(t) {
+  if (t.name === 'join') { const on = t.value === 'open'; run(() => store.setOpen(on), on ? 'Anyone who signs in can join' : 'Only people you invite can join').then(() => { redraw(); $(`[name=join][value=${db.openJoin ? 'open' : 'closed'}]`)?.focus() }) }
   if (t.name === 'level') { const u = upOf(t), old = u.pieces; u.past.push([structuredClone(old.map(({ g, ...p }) => p)), u.sel, u.level]); u.level = +t.value; u.pieces = findPieces(u.scan, u.level); for (const o of old) { const p = u.pieces.find(p => Math.abs(p.a - o.a) < .5); if (p) { p.title = o.title; if (o.group && !p.blank) Object.assign(p, { group: true, event: o.event, when: o.when, where: o.where }) } } drawPieces(u); pick(u, Math.max(0, u.pieces.findIndex(p => !p.off))) }
   if (t.id === 'f-event') { const c = cur; if (t.value === '+') { t.value = c.eventId || ''; return eventDlg(null, [c.id]) } run(() => store.setEvent([c.id], t.value || null), t.value ? 'Added to the event' : 'Taken out of the event').then(ok => { if (ok && view === 'clip') { clipPage(c.id); $('#f-event')?.focus() } }) }
 }
@@ -464,7 +466,7 @@ const setQ = v => { F.q = v; if (view !== 'library') { location.hash = 'library'
 async function boot() {
   try {
     const s = await store.init(); me = s.me;
-    if (s.state === 'out') return gate(); if (s.state === 'uninvited') return uninvited(s.email);
+    if (s.state === 'going') return; if (s.state === 'out') return gate(); if (s.state === 'uninvited') return uninvited(s.email);
     await refresh(); route();
   } catch (e) { console.error(e); app.innerHTML = `<main class="wait">${bars}<h1>We're having technical difficulties</h1><p>${esc(e.message)}</p><button class="btn yel" data-act="reload">Try again</button></main>` }
 }
@@ -495,6 +497,8 @@ const A = {
   play() { const v = $('#v'); if (view === 'watch') $('#go')?.remove(); v.paused ? v.play() : v.pause() }, mute(b) { const v = $('#v'); v.muted = !v.muted; b.innerHTML = ic(v.muted ? I.mute : I.vol); b.setAttribute('aria-label', v.muted ? 'Unmute' : 'Mute') },
   full() { const v = $('#v'), box = view === 'watch' && $('.set'); if (document.fullscreenElement) return document.exitFullscreen(); (box?.requestFullscreen?.() || v.requestFullscreen?.() || v.webkitEnterFullscreen?.())?.catch?.(() => toast('Full screen is not available here.')) },
   jump(b) { const v = $('#v'); v.currentTime = +b.dataset.t; v.play(); if (b.classList.contains('at')) v.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' }) },
+  block(b) { const m = mem(b.dataset.id); ask(`Remove ${m.name}?`, "They won't be able to get in, even while anyone can join. The clips and stories they added stay, and you can let them back in.", 'Remove', async () => { if (await run(() => store.setBlocked(m.id, true), m.name + ' was removed')) redraw() }) },
+  async unblock(b) { const m = mem(b.dataset.id); if (await run(() => store.setBlocked(m.id, false), m.name + ' is back in')) redraw() },
   rec: record, async uninvite(b) { if (await run(() => store.uninvite(b.dataset.id), 'Invitation cancelled')) redraw() }
 };
 const S = {

@@ -1,6 +1,15 @@
 // The real back end: Supabase sign-in, database and private file storage.
 // Who may see or change what is enforced by the rules in schema.sql, not here.
 window.makeSupabaseStore = async function (cfg) {
+  // Coming back from Google: the answer is after the # in the address. Take it out of the address before anything else reads it.
+  const mem = { get: k => { try { return sessionStorage.getItem(k) } catch (e) { return null } }, set: (k, v) => { try { v == null ? sessionStorage.removeItem(k) : sessionStorage.setItem(k, v) } catch (e) {} } };
+  let back = null;
+  if (/[#&](id_token|error)=/.test(location.hash) && /[#&]state=/.test(location.hash)) {
+    const p = new URLSearchParams(location.hash.slice(1)), [state, nonce, was] = (mem.get('kbtv-go') || '').split('|');
+    history.replaceState(null, '', location.pathname + (was || '')); mem.set('kbtv-go');
+    if (p.get('id_token')) back = state && p.get('state') === state ? { token: p.get('id_token'), nonce } : (mem.set('kbtv-old', '1'), null);
+  }
+  const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join(''), random = () => hex(crypto.getRandomValues(new Uint8Array(24)));
   const script = src => new Promise((ok, no) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => no(new Error('Could not load ' + src)); document.head.append(s); });
   await script('vendor/supabase.js');
   const sb = supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey, { auth: { flowType: 'pkce' } });
@@ -37,23 +46,36 @@ window.makeSupabaseStore = async function (cfg) {
   return {
     demo: false,
     async init() {
+      if (back) { // trade Google's signed answer for a session
+        const got = back; back = null; const { error } = await sb.auth.signInWithIdToken({ provider: 'google', token: got.token, nonce: got.nonce });
+        if (error) { console.error(error); mem.set('kbtv-old', '1'); await this.google(); return { state: 'going' } }
+      }
       const { session } = ok(await sb.auth.getSession());
       if (!session) return { state: 'out' };
       const member = ok(await sb.rpc('join_archive'));
       if (!member?.user_id) return { state: 'uninvited', email: session.user.email };
       me = member; return { state: 'in', me: { id: me.user_id, name: me.name, email: me.email, avatar: me.avatar_url, role: me.role } };
     },
-    async google() { ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here } })); return false; },
+    // Google sends people straight back here, so its page says kbfamilytv.com. If that ever fails, the next try goes through Supabase instead.
+    async google() {
+      if (cfg.googleId && !mem.get('kbtv-old')) {
+        const nonce = random(), state = random(), hashed = hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(nonce)));
+        mem.set('kbtv-go', [state, nonce, location.hash].join('|'));
+        location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + new URLSearchParams({ client_id: cfg.googleId, redirect_uri: location.origin + '/', response_type: 'id_token', scope: 'openid email profile', nonce: hashed, state, prompt: 'select_account' }));
+        return false;
+      }
+      mem.set('kbtv-old'); ok(await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: here } })); return false;
+    },
     async email(email) { ok(await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: here } })); return true; },
     async signOut() { ok(await sb.auth.signOut()); },
     async load() {
-      const [clips, members, invites, events] = await Promise.all([
+      const [clips, members, invites, events, settings] = await Promise.all([
         sb.from('clips').select('*, details(*, detail_votes(user_id)), notes(*)').order('created_at').then(ok),
-        sb.from('members').select('*').then(ok), sb.from('invites').select('*').then(ok), sb.from('events').select('*').order('created_at').then(ok)]);
+        sb.from('members').select('*').then(ok), sb.from('invites').select('*').then(ok), sb.from('events').select('*').order('created_at').then(ok), sb.from('settings').select('open_join').single().then(ok)]);
       const paths = clips.flatMap(c => [c.video_path, c.poster_path, ...c.notes.map(n => n.audio_path)]).filter(p => p && !p.startsWith('r2/')), url = clips.length ? await media('links') : {};
       for (let i = 0; i < paths.length; i += 500) ok(await bucket.createSignedUrls(paths.slice(i, i + 500), 86400)).forEach(s => url[s.path] = s.signedUrl);
       return {
-        members: members.map(m => ({ id: m.user_id, name: m.name, email: m.email, avatar: m.avatar_url, role: m.role })), invites,
+        members: members.map(m => ({ id: m.user_id, name: m.name, email: m.email, avatar: m.avatar_url, role: m.role, blocked: m.blocked })), invites, openJoin: settings.open_join,
         events: events.map(e => ({ id: e.id, title: e.title, held: e.held, place: e.place, by: e.created_by, coverId: e.cover_id })),
         clips: clips.map(c => ({
           id: c.id, title: c.title, tape: c.tape, duration: c.duration, status: c.status, eventId: c.event_id, by: c.created_by, createdAt: Date.parse(c.created_at),
@@ -93,6 +115,8 @@ window.makeSupabaseStore = async function (cfg) {
       const old = paths.filter(p => !p.startsWith('r2/')), now = paths.filter(p => p.startsWith('r2/'));
       ok(await sb.from('clips').delete().eq('id', id)); if (old.length) ok(await bucket.remove(old)); if (now.length) await media('remove', { keys: now });
     },
+    async setOpen(open_join) { ok(await sb.from('settings').update({ open_join }).eq('id', true)); },
+    async setBlocked(user_id, blocked) { ok(await sb.from('members').update({ blocked }).eq('user_id', user_id)); },
     async invite(email, role) { ok(await sb.from('invites').upsert({ email, role })); },
     async uninvite(email) { ok(await sb.from('invites').delete().eq('email', email)); }
   };
